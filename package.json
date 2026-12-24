@@ -1,0 +1,31 @@
+{
+  "name": "annotation-agent",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "nodemon --exec tsx src/index.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lxjyo/annotation-agent.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/lxjyo/annotation-agent/issues"
+  },
+  "homepage": "https://github.com/lxjyo/annotation-agent#readme",
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "nodemon": "^3.1.14",
+    "openai": "^7.82.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  }
+}
