@@ -1,34 +1,21 @@
 import OpenAI from "openai";
 import "dotenv/config";
 
+import { z } from "zod";
+
 const client = new OpenAI({
   apiKey: process.env.DEEPSEEK_API_KEY,
   baseURL: "https://api.deepseek.com",
 });
 const model = process.env.LLM_MODEL ?? "deepseek-flash";
 
-async function main() {
-  // 1. 构造模型输入
-  const instructions = `
-    你是一名自动驾驶数据标注专家。
-    你需要准确理解用户的标注需求。
-    输出时需要满足以下要求:
-    1. 必须区分出用户提供的信息和实际场景中的物体。
-    2. 如果用户没有提供场景数据，不能凭空编造场景中的物体数量。
-    3. 需要说明实际标注前还缺少哪些信息。
-  `;
-
-  const userInput = `
-    我需要标注当前场景中的行人、自行车和汽车。
-  `;
-
-  // 2. 调用 LLM
+async function ask(instructions: string, input: string) {
+  // 调用 LLM
   const response = await client.responses.create({
     model,
     instructions,
-    input: userInput,
+    input,
   });
-
   // 3. 获取模型输出
   console.log("模型回答：");
   console.log(response.output_text);
@@ -40,6 +27,128 @@ async function main() {
     outputTokens: response.usage?.output_tokens,
     totalTokens: response.usage?.total_tokens,
   });
+  return response.output_text;
 }
 
-main().catch(console.error);
+type MessageRole = "system" | "user" | "assistant";
+
+interface Message {
+  role: MessageRole;
+  content: string;
+}
+
+
+async function chat(messages: Message[]) {
+  // 调用 LLM
+  const response = await client.chat.completions.create({
+    model,
+    messages,
+  });
+  return response.choices[0].message.content ?? "";
+}
+
+
+let messages: Message[] = [
+  {
+    role: "system",
+    content: "你是一名自动驾驶数据标注专家。",
+  },
+];
+
+function trimMessages(
+  messages: Message[],
+  maxMessages: number
+): Message[] {
+  if (!Number.isInteger(maxMessages) || maxMessages < 1) {
+    throw new Error("maxMessages 必须是大于等于 1 的整数");
+  }
+
+  // 保留第一条 System Message
+  const systemMessages =
+    messages[0]?.role === "system" ? [messages[0]] : [];
+
+  // 剩余消息
+  const history = systemMessages.length > 0
+    ? messages.slice(1)
+    : messages;
+
+  // 计算还能保留多少条普通消息
+  const remainingCount = maxMessages - systemMessages.length;
+
+  // 特殊处理：只允许保留 System Message
+  const recentMessages = remainingCount > 0
+    ? history.slice(-remainingCount)
+    : [];
+
+  return [...systemMessages, ...recentMessages];
+}
+
+async function sendMessage(content: string) {
+  messages.push({
+    role: "user",
+    content,
+  });
+
+  const answer = await chat(messages);
+
+  messages.push({
+    role: "assistant",
+    content: answer,
+  });
+  messages = trimMessages(messages, 10);
+
+  return answer;
+}
+
+const AnnotationIntentSchema = z.object({
+  intent: z.enum(["annotate", "query"]),
+  sceneId: z.string().min(1),
+  targetCategory: z.array(z.string()),
+  action: z.enum(["createBoundingBox", "none"]),
+});
+
+interface AnnotationIntent {
+  intent: "annotate" | "query";
+  sceneId: string;
+  targetCategory: string[];
+  action: "createBoundingBox" | "none";
+}
+
+
+async function main() {
+  // 1. 构造模型输入
+  const instructions = `
+    你是一名自动驾驶数据标注助手。
+
+    请分析用户的标注需求，并且必须按照 JSON 格式输出。
+
+    输出字段：
+    - intent：操作意图，只能是 annotate 或 query
+    - sceneId：场景 ID，字符串
+    - targetCategory：需要标注的物体类别，字符串数组
+    - action：执行动作，只能是 createBoundingBox 或 none
+
+    不要输出 JSON 以外的内容。
+    不要编造用户没有提供的 sceneId。
+   `;
+  const question1 = `
+    帮我标注 scene_001 中的所有车辆。
+  `;
+  const response = await ask(instructions, question1);
+  const result = AnnotationIntentSchema.safeParse(JSON.parse(response));
+
+  if (!result.success) {
+    console.error("模型输出不符合要求", result.error);
+    throw new Error("Invalid model output");
+  }
+}
+
+// main().catch(console.error);
+
+console.log(
+  await sendMessage("我正在开发一个自动驾驶标注工具。")
+);
+
+console.log(
+  await sendMessage("这个工具使用什么技术栈？")
+);
