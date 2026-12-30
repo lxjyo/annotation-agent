@@ -2,7 +2,7 @@ import OpenAI from "openai";
 import "dotenv/config";
 
 import { z } from "zod";
-import { tools, getSceneObjects, SceneSchema } from "./tools/index.ts";
+import { tools, executeAddTodo, executeGetTodos } from "./tools/index.ts";
 
 const client = new OpenAI({
   apiKey: process.env.DEEPSEEK_API_KEY,
@@ -31,10 +31,11 @@ async function ask(instructions: string, input: string) {
   return response.output_text;
 }
 
-type MessageRole = "system" | "user" | "assistant";
+type MessageRole = "system" | "user" | "assistant" | "tool";
 
 interface Message {
   role: MessageRole;
+  tool_call_id?: string;
   content: string;
 }
 
@@ -57,6 +58,7 @@ async function chatWithTools(messages: Message[]) {
       tools,
     });
     const toolCalls = response.choices[0]?.message?.tool_calls ?? [];
+    console.log("工具调用信息：", response.choices[0]?.message?.tool_calls);
     if (toolCalls.length === 0) {
       result = response.choices[0]?.message.content ?? "";
       break;
@@ -64,18 +66,22 @@ async function chatWithTools(messages: Message[]) {
     console.log("工具调用：", toolCalls);
     for (const toolCall of toolCalls) {
       const { name, arguments: args } = toolCall.function;
-      if (name === "getSceneObjects") {
-        const parsedArgs = SceneSchema.safeParse(JSON.parse(args));
-        if (!parsedArgs.success) {
-          console.error("工具调用参数不符合要求", parsedArgs.error);
-          throw new Error("Invalid tool call arguments");
-        }
-        const sceneObjects = await getSceneObjects(parsedArgs.data.sceneId);
-        console.log("获取到的场景对象：", sceneObjects);
+      if (name === "addTools") {
+        const todo = await executeAddTodo(args);
+        console.log("新增待办", todo);
         // 将获取到的场景对象添加到消息中，供后续模型使用
         messages.push({
-          role: "system",
-          content: `场景对象信息：${JSON.stringify(sceneObjects)}`,
+          role: "tool",
+          tool_call_id: toolCall.id,
+          content: `新增待办信息：${JSON.stringify(todo)}`,
+        });
+      } else if (name === "getTodos") {
+        const todos = await executeGetTodos(args);
+        console.log("获取待办列表", todos);
+        messages.push({
+          role: "tool",
+          tool_call_id: toolCall.id,
+          content: `待办列表信息：${JSON.stringify(todos)}`,
         });
       }
     }
@@ -84,13 +90,18 @@ async function chatWithTools(messages: Message[]) {
   return result;
 }
 
+// let messages: Message[] = [
+//   {
+//     role: "system",
+//     content: "你是一名自动驾驶数据标注专家。",
+//   },
+// ];
 let messages: Message[] = [
   {
     role: "system",
-    content: "你是一名自动驾驶数据标注专家。",
+    content: "请用中文回答后续问题",
   },
 ];
-
 function trimMessages(messages: Message[], maxMessages: number): Message[] {
   if (!Number.isInteger(maxMessages) || maxMessages < 1) {
     throw new Error("maxMessages 必须是大于等于 1 的整数");
@@ -182,4 +193,4 @@ async function main() {
 //   await sendMessage("这个工具使用什么技术栈？")
 // );
 
-console.log(await sendMessage("帮我查询 scene_001 中有多少辆汽车。"));
+console.log(await sendMessage("新增一个1月4号截止的学英语待办事项"));

@@ -1,4 +1,4 @@
-export * from "./getSceneObjects.ts";
+export * from "./todo.ts";
 import { z } from "zod";
 
 // 先定义 Schema
@@ -10,18 +10,49 @@ export const tools = [
   {
     type: "function",
     function: {
-      name: "getSceneObjects",
-      description: "获取指定场景中的所有真实对象",
+      name: "addTodo",
+      description: "添加一个新的待办事项",
       parameters: {
         type: "object",
         properties: {
-          sceneId: {
+          title: {
             type: "string",
-            description: "场景 ID，例如 scene_001",
+            description: "待办事项的标题",
+          },
+          dueDate: {
+            type: "string",
+            description: "待办事项的截止日期",
           },
         },
-        required: ["sceneId"],
+        required: ["title"],
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "getTodos",
+      description: "获取待办事项列表",
+      parameters: {
+        type: "object",
+        properties: {
+          status: {
+            type: "string",
+            description: "待办事项的状态，pending 或 completed 或 all",
+          },
+          keyword: {
+            type: "string",
+            description: "搜索关键字",
+          },
+          limit: {
+            type: "number",
+            description: "返回的待办事项数量限制",
+            minimum: 1,
+            maximum: 100
+          },
+        },
+        required: ["status"],
+      },
+    }
+  }
 ];
