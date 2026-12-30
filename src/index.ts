@@ -2,7 +2,12 @@ import OpenAI from "openai";
 import "dotenv/config";
 
 import { z } from "zod";
-import { tools, executeAddTodo, executeGetTodos, executeMarkTodo } from "./tools/index.ts";
+import {
+  tools,
+  executeAddTodo,
+  executeGetTodos,
+  executeMarkTodo,
+} from "./tools/index.ts";
 
 const client = new OpenAI({
   apiKey: process.env.DEEPSEEK_API_KEY,
@@ -51,7 +56,10 @@ async function chat(messages: Message[]) {
 
 async function chatWithTools(messages: Message[]) {
   let result = "";
-  while (true) {
+  let round = 0;
+  const maxRounds = 5;
+  while (round < maxRounds) {
+    round++;
     // 调用 LLM
     const response = await client.chat.completions.create({
       model,
@@ -71,34 +79,36 @@ async function chatWithTools(messages: Message[]) {
     });
     for (const toolCall of toolCalls) {
       const { name, arguments: args } = toolCall.function;
-
-      if (name === "addTodo") {
-        const todo = await executeAddTodo(args);
-        console.log("新增待办", todo);
-        // 将获取到的场景对象添加到消息中，供后续模型使用
+      let toolResult;
+      try {
+        if (name === "addTodo") {
+          toolResult = await executeAddTodo(args);
+        } else if (name === "getTodos") {
+          toolResult = await executeGetTodos(args);
+        } else if (name === "markTodo") {
+          toolResult = await executeMarkTodo(args);
+        } else {
+          throw new Error(`未知工具：${name}`);
+        }
+      } catch (error) {
+        console.error(`执行工具 ${name} 时出错：`, error);
         messages.push({
           role: "tool",
           tool_call_id: toolCall.id,
-          content: `新增待办信息：${JSON.stringify(todo)}`,
-        });
-      } else if (name === "getTodos") {
-        const todos = await executeGetTodos(args);
-        console.log("获取待办列表", todos);
-        messages.push({
-          role: "tool",
-          tool_call_id: toolCall.id,
-          content: `待办列表信息：${JSON.stringify(todos)}`,
-        });
-      } else if (name === "markTodo") {
-        const todo = await executeMarkTodo(args);
-        console.log("标记待办", todo);
-        messages.push({
-          role: "tool",
-          tool_call_id: toolCall.id,
-          content: `标记待办信息：${JSON.stringify(todo)}`,
+          content: JSON.stringify({
+            error: `执行工具 ${name} 时出错：${error}`,
+          }),
         });
       }
+      messages.push({
+        role: "tool",
+        tool_call_id: toolCall.id,
+        content: JSON.stringify(toolResult),
+      });
     }
+  }
+  if (round >= maxRounds) {
+    console.warn("达到最大轮数，停止对话。");
   }
 
   return result;
@@ -207,6 +217,11 @@ async function main() {
 //   await sendMessage("这个工具使用什么技术栈？")
 // );
 
-
-console.log(await sendMessage("新增一个1月20号截止的减脂待办事项；1月8号截止的游泳待办事项； 12月31号截止的学英语待办事项"));
-console.log(await sendMessage("标记学英语待办事项为已完成；再查一下TOP1的待办"));
+console.log(
+  await sendMessage(
+    "新增一个1月20号截止的减脂待办事项；1月8号截止的游泳待办事项； 12月31号截止的学英语待办事项",
+  ),
+);
+console.log(
+  await sendMessage("标记学英语待办事项为已完成；再查一下TOP1的待办"),
+);
