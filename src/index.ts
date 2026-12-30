@@ -36,7 +36,8 @@ type MessageRole = "system" | "user" | "assistant" | "tool";
 interface Message {
   role: MessageRole;
   tool_call_id?: string;
-  content: string;
+  tool_calls?: Object[];
+  content: string | null;
 }
 
 async function chat(messages: Message[]) {
@@ -58,15 +59,20 @@ async function chatWithTools(messages: Message[]) {
       tools,
     });
     const toolCalls = response.choices[0]?.message?.tool_calls ?? [];
-    console.log("工具调用信息：", response.choices[0]?.message?.tool_calls);
     if (toolCalls.length === 0) {
       result = response.choices[0]?.message.content ?? "";
       break;
     }
     console.log("工具调用：", toolCalls);
+    messages.push({
+      role: "assistant",
+      content: null,
+      tool_calls: toolCalls,
+    });
     for (const toolCall of toolCalls) {
       const { name, arguments: args } = toolCall.function;
-      if (name === "addTools") {
+
+      if (name === "addTodo") {
         const todo = await executeAddTodo(args);
         console.log("新增待办", todo);
         // 将获取到的场景对象添加到消息中，供后续模型使用
@@ -193,4 +199,5 @@ async function main() {
 //   await sendMessage("这个工具使用什么技术栈？")
 // );
 
-console.log(await sendMessage("新增一个1月4号截止的学英语待办事项"));
+console.log(await sendMessage("新增一个1月4号截止的健身待办事项"));
+console.log(await sendMessage("新增一个1月8号截止的游泳待办事项；再查一下现在有几个跟运动有关的待办"));
