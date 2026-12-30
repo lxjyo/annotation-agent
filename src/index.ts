@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import "dotenv/config";
 
 import { z } from "zod";
+import { tools, getSceneObjects, SceneSchema } from "./tools/index.ts";
 
 const client = new OpenAI({
   apiKey: process.env.DEEPSEEK_API_KEY,
@@ -37,7 +38,6 @@ interface Message {
   content: string;
 }
 
-
 async function chat(messages: Message[]) {
   // 调用 LLM
   const response = await client.chat.completions.create({
@@ -47,6 +47,42 @@ async function chat(messages: Message[]) {
   return response.choices[0].message.content ?? "";
 }
 
+async function chatWithTools(messages: Message[]) {
+  let result = "";
+  while (true) {
+    // 调用 LLM
+    const response = await client.chat.completions.create({
+      model,
+      messages,
+      tools,
+    });
+    const toolCalls = response.choices[0]?.message?.tool_calls ?? [];
+    if (toolCalls.length === 0) {
+      result = response.choices[0]?.message.content ?? "";
+      break;
+    }
+    console.log("工具调用：", toolCalls);
+    for (const toolCall of toolCalls) {
+      const { name, arguments: args } = toolCall.function;
+      if (name === "getSceneObjects") {
+        const parsedArgs = SceneSchema.safeParse(JSON.parse(args));
+        if (!parsedArgs.success) {
+          console.error("工具调用参数不符合要求", parsedArgs.error);
+          throw new Error("Invalid tool call arguments");
+        }
+        const sceneObjects = await getSceneObjects(parsedArgs.data.sceneId);
+        console.log("获取到的场景对象：", sceneObjects);
+        // 将获取到的场景对象添加到消息中，供后续模型使用
+        messages.push({
+          role: "system",
+          content: `场景对象信息：${JSON.stringify(sceneObjects)}`,
+        });
+      }
+    }
+  }
+
+  return result;
+}
 
 let messages: Message[] = [
   {
@@ -55,30 +91,23 @@ let messages: Message[] = [
   },
 ];
 
-function trimMessages(
-  messages: Message[],
-  maxMessages: number
-): Message[] {
+function trimMessages(messages: Message[], maxMessages: number): Message[] {
   if (!Number.isInteger(maxMessages) || maxMessages < 1) {
     throw new Error("maxMessages 必须是大于等于 1 的整数");
   }
 
   // 保留第一条 System Message
-  const systemMessages =
-    messages[0]?.role === "system" ? [messages[0]] : [];
+  const systemMessages = messages[0]?.role === "system" ? [messages[0]] : [];
 
   // 剩余消息
-  const history = systemMessages.length > 0
-    ? messages.slice(1)
-    : messages;
+  const history = systemMessages.length > 0 ? messages.slice(1) : messages;
 
   // 计算还能保留多少条普通消息
   const remainingCount = maxMessages - systemMessages.length;
 
   // 特殊处理：只允许保留 System Message
-  const recentMessages = remainingCount > 0
-    ? history.slice(-remainingCount)
-    : [];
+  const recentMessages =
+    remainingCount > 0 ? history.slice(-remainingCount) : [];
 
   return [...systemMessages, ...recentMessages];
 }
@@ -89,7 +118,8 @@ async function sendMessage(content: string) {
     content,
   });
 
-  const answer = await chat(messages);
+  // const answer = await chat(messages);
+  const answer = await chatWithTools(messages);
 
   messages.push({
     role: "assistant",
@@ -113,7 +143,6 @@ interface AnnotationIntent {
   targetCategory: string[];
   action: "createBoundingBox" | "none";
 }
-
 
 async function main() {
   // 1. 构造模型输入
@@ -145,10 +174,12 @@ async function main() {
 
 // main().catch(console.error);
 
-console.log(
-  await sendMessage("我正在开发一个自动驾驶标注工具。")
-);
+// console.log(
+//   await sendMessage("我正在开发一个自动驾驶标注工具。")
+// );
 
-console.log(
-  await sendMessage("这个工具使用什么技术栈？")
-);
+// console.log(
+//   await sendMessage("这个工具使用什么技术栈？")
+// );
+
+console.log(await sendMessage("帮我查询 scene_001 中有多少辆汽车。"));
