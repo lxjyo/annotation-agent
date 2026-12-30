@@ -71,6 +71,10 @@ async function chatWithTools(messages: Message[]) {
       result = response.choices[0]?.message.content ?? "";
       break;
     }
+    // 如果已经是最后一轮，但模型仍然要求调用工具
+    if (round === maxRounds) {
+      throw new Error("超过最大工具调用轮数，Agent 已停止");
+    }
     console.log("工具调用：", toolCalls);
     messages.push({
       role: "assistant",
@@ -104,10 +108,6 @@ async function chatWithTools(messages: Message[]) {
       });
     }
   }
-  if (round > maxRounds) {
-    throw new Error("超过最大工具调用轮数，Agent 已停止");
-  }
-
   return result;
 }
 
