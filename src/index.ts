@@ -104,7 +104,7 @@ async function chatWithTools(messages: Message[]) {
       });
     }
   }
-  if (round >= maxRounds) {
+  if (round > maxRounds) {
     throw new Error("超过最大工具调用轮数，Agent 已停止");
   }
 
