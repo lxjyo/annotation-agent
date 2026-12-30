@@ -92,13 +92,10 @@ async function chatWithTools(messages: Message[]) {
         }
       } catch (error) {
         console.error(`执行工具 ${name} 时出错：`, error);
-        messages.push({
-          role: "tool",
-          tool_call_id: toolCall.id,
-          content: JSON.stringify({
-            error: `执行工具 ${name} 时出错：${error}`,
-          }),
-        });
+        toolResult = {
+          success: false,
+          error: error instanceof Error ? error.message : "工具执行失败",
+        };
       }
       messages.push({
         role: "tool",
@@ -108,7 +105,7 @@ async function chatWithTools(messages: Message[]) {
     }
   }
   if (round >= maxRounds) {
-    console.warn("达到最大轮数，停止对话。");
+    throw new Error("超过最大工具调用轮数，Agent 已停止");
   }
 
   return result;
