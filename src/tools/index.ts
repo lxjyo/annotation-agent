@@ -54,5 +54,22 @@ export const tools = [
         required: ["status"],
       },
     }
+  },
+  {
+    type: "function",
+    function: {
+      name: "markTodo",
+      description: "标记待办事项为已完成",
+      parameters: {
+        type: "object",
+        properties: {
+          title: {
+            type: "string",
+            description: "待办事项的标题",
+          },
+        },
+        required: ["title"],
+      },
+    }
   }
 ];

@@ -21,9 +21,15 @@ const GetTodoSchema = z.object({
   limit: z.number().min(1).max(100).optional()
 });
 
+const MarkTodoSchema = z.object({
+  title: z.string().min(1)
+});
+
 type GetTodoInput = z.infer<typeof GetTodoSchema>;
 
 type AddTodoInput = z.infer<typeof AddTodoSchema>;
+
+type MarkTodoInput = z.infer<typeof MarkTodoSchema>;
 
 
 async function addTodo(input: AddTodoInput) {
@@ -53,6 +59,16 @@ async function getTodos(input: GetTodoInput) {
   return filteredTodos;
 }
 
+async function markTodo(input: MarkTodoInput) {
+  console.log("正在标记待办：", input);
+  const todo = todos.find(todo => todo.title === input.title);
+  if (!todo) {
+    throw new Error("Todo not found");
+  }
+  todo.status = "completed";
+  return todo;
+}
+
 export async function executeAddTodo(args: string) {
   const parsedArgs = AddTodoSchema.safeParse(JSON.parse(args));
   if (!parsedArgs.success) {
@@ -69,4 +85,13 @@ export async function executeGetTodos(args: string) {
   }
   // 验证成功
   return await getTodos(parsedArgs.data);
+}
+
+export async function executeMarkTodo(args: string) {
+  const parsedArgs = MarkTodoSchema.safeParse(JSON.parse(args));
+  if (!parsedArgs.success) {
+    throw new Error("Invalid arguments");
+  }
+  // 验证成功
+  return await markTodo(parsedArgs.data);
 }

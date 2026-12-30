@@ -2,7 +2,7 @@ import OpenAI from "openai";
 import "dotenv/config";
 
 import { z } from "zod";
-import { tools, executeAddTodo, executeGetTodos } from "./tools/index.ts";
+import { tools, executeAddTodo, executeGetTodos, executeMarkTodo } from "./tools/index.ts";
 
 const client = new OpenAI({
   apiKey: process.env.DEEPSEEK_API_KEY,
@@ -88,6 +88,14 @@ async function chatWithTools(messages: Message[]) {
           role: "tool",
           tool_call_id: toolCall.id,
           content: `待办列表信息：${JSON.stringify(todos)}`,
+        });
+      } else if (name === "markTodo") {
+        const todo = await executeMarkTodo(args);
+        console.log("标记待办", todo);
+        messages.push({
+          role: "tool",
+          tool_call_id: toolCall.id,
+          content: `标记待办信息：${JSON.stringify(todo)}`,
         });
       }
     }
@@ -199,5 +207,6 @@ async function main() {
 //   await sendMessage("这个工具使用什么技术栈？")
 // );
 
-console.log(await sendMessage("新增一个1月4号截止的健身待办事项"));
-console.log(await sendMessage("新增一个1月8号截止的游泳待办事项；再查一下现在有几个跟运动有关的待办"));
+
+console.log(await sendMessage("新增一个1月20号截止的减脂待办事项；1月8号截止的游泳待办事项； 12月31号截止的学英语待办事项"));
+console.log(await sendMessage("标记学英语待办事项为已完成；再查一下TOP1的待办"));
